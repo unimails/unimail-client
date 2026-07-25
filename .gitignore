@@ -10,3 +10,4 @@ unimail-client
 unimail-client_test.go
 vendor/
 debian/files
+**/.DS_Store
