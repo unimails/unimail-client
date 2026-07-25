@@ -21,7 +21,7 @@ import (
 	unimail "github.com/unimails/unimail-go-sdk"
 )
 
-var VERSION = "0.0.4"
+var VERSION = "0.1.0"
 var INSTALL_METHOD = "direct"
 
 const defaultRepo = "unimails/unimail-client"
