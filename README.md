@@ -42,6 +42,7 @@ A command-line tool for sending email through [unimail-go-sdk](https://github.co
 - Supports multiple receivers, CC, and BCC
 - Supports attachments via `--file` using `;` separated name/path pairs
 - Supports `version`, `update`, and `upgrade` subcommands
+- Supports `-v`, `-V`, and `--version` for version information
 - Supports `-h/--help` for usage information
 
 ## Installation
@@ -156,6 +157,7 @@ Multiple attachments should be passed as multiple `--file` flags:
 | `-t`, `--txt`            | Sets `UnimailReq.TxtContent`                                                            |
 | `-H`, `--html`           | Sets `UnimailReq.HtmlContent`                                                           |
 | `--file`                 | Attachment specification in `name;path` pairs; repeat the flag for multiple attachments |
+| `-v`, `-V`, `--version`  | Show the current version                                                                |
 | `-h`, `--help`           | Show help text                                                                          |
 
 ## Commands
@@ -166,18 +168,26 @@ Print the current version:
 
 ```bash
 unimail-client version
+unimail-client -v
+unimail-client -V
+unimail-client --version
 ```
 
 ### update / upgrade
 
-Check the latest Release of `unimails/unimail-client`. If the current version is older, the program will update itself:
+`update` only checks whether a newer Release of `unimails/unimail-client` is available; it does not install anything:
 
 ```bash
 unimail-client update
+```
+
+`upgrade` checks the latest Release and installs it when the current version is older:
+
+```bash
 unimail-client upgrade
 ```
 
-Auto update is only available for direct Release downloads or locally built binaries. Package-manager installations, such as APT/PPA, Winget, or Homebrew builds, disable this command and should be upgraded through the same package manager.
+Auto upgrade is only available for direct Release downloads or locally built binaries. Package-manager installations, such as APT/PPA, Winget, or Homebrew builds, disable `upgrade` and should be upgraded through the same package manager; `update` remains available for checking releases.
 
 ## Examples
 

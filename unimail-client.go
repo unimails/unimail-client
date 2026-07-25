@@ -63,11 +63,17 @@ func main() {
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "version":
+		case "version", "-v", "-V", "--version":
 			printVersion()
 			return
-		case "update", "upgrade":
-			if err := updateToLatest(defaultRepo); err != nil {
+		case "update":
+			if err := checkForUpdate(defaultRepo); err != nil {
+				fmt.Fprintf(os.Stderr, "update check failed: %v\n", err)
+				os.Exit(1)
+			}
+			return
+		case "upgrade":
+			if err := upgradeToLatest(defaultRepo); err != nil {
 				fmt.Fprintf(os.Stderr, "update failed: %v\n", err)
 				os.Exit(1)
 			}
@@ -199,10 +205,12 @@ func buildRequest(opts cliOptions) (unimail.UnimailReq, error) {
 func usage() {
 	fmt.Printf(`unimail-client v%s
 
-Usage:
-  unimail-client [options]
-  unimail-client version
-  unimail-client update|upgrade
+Commands:
+  version           print current version
+  update            check latest release of %s without installing it
+  upgrade           install latest release if outdated
+										disabled for package-manager installations such as apt/winget/brew
+
 
 Options:
   -k, --key         API key (default from env UNIMAIL_KEY)
@@ -217,12 +225,8 @@ Options:
 										repeat --file for multiple attachments
 										e.g. --file "report.pdf;./report.pdf"
 										e.g. --file "a.txt;./a.txt" --file "b.txt;./b.txt"
+  -v, -V, --version show current version
   -h, --help        show help
-
-Commands:
-  version           print current version
-  update/upgrade    check latest release of %s and install latest if outdated
-                    disabled for package-manager installations such as apt/winget/brew
 
 Examples:
   unimail-client -k xxx -f "Sender" -r a@x.com -r b@x.com -s "Hello" -t "Plain"
@@ -235,7 +239,22 @@ func printVersion() {
 	fmt.Printf("unimail-client version %s (install: %s)\n", VERSION, currentInstallMethod())
 }
 
-func updateToLatest(repo string) error {
+func checkForUpdate(repo string) error {
+	latest, err := fetchLatestReleaseTag(repo)
+	if err != nil {
+		return err
+	}
+
+	if compareSemver(VERSION, latest) >= 0 {
+		fmt.Printf("already up to date: current=%s latest=%s\n", VERSION, latest)
+		return nil
+	}
+
+	fmt.Printf("new version available: current=%s latest=%s; run unimail-client upgrade to install it\n", VERSION, latest)
+	return nil
+}
+
+func upgradeToLatest(repo string) error {
 	if method := autoUpdateBlockedInstallMethod(); method != "" {
 		return fmt.Errorf("auto update is disabled for %s installations; please update with your system package manager", method)
 	}

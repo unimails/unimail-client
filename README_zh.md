@@ -42,6 +42,7 @@
 - 支持多个收件人、抄送、密送
 - 支持附件上传，`--file` 使用 `;` 分隔成 name/path 对
 - 支持 `version`、`update`、`upgrade` 子命令
+- 支持 `-v`、`-V`、`--version` 输出版本信息
 - 支持 `-h/--help` 查看帮助信息
 
 ## 安装
@@ -156,6 +157,7 @@ unimail-client \
 | `-t`, `--txt`            | 设置 `UnimailReq.TxtContent`                         |
 | `-H`, `--html`           | 设置 `UnimailReq.HtmlContent`                        |
 | `--file`                 | 设置附件，格式为 `name;path`，多个附件请重复传入多次 |
+| `-v`, `-V`, `--version`  | 输出当前版本信息                                     |
 | `-h`, `--help`           | 输出帮助信息                                         |
 
 ## 命令说明
@@ -166,18 +168,26 @@ unimail-client \
 
 ```bash
 unimail-client version
+unimail-client -v
+unimail-client -V
+unimail-client --version
 ```
 
 ### update / upgrade
 
-检查远程仓库 `unimails/unimail-client` 的最新 Release。如果当前版本较旧，会自动执行更新：
+`update` 只检查远程仓库 `unimails/unimail-client` 是否有新版本，不执行安装：
 
 ```bash
 unimail-client update
+```
+
+`upgrade` 会检查最新版本，并在当前版本较旧时执行更新：
+
+```bash
 unimail-client upgrade
 ```
 
-自动更新仅适用于直接从 Release 下载或本地构建的二进制文件。通过 APT/PPA、Winget、Homebrew 等包管理器安装的版本会禁用该命令，请使用对应的包管理器进行升级。
+自动升级仅适用于直接从 Release 下载或本地构建的二进制文件。通过 APT/PPA、Winget、Homebrew 等包管理器安装的版本会禁用 `upgrade`，请使用对应的包管理器进行升级；`update` 仍可用于检查新版本。
 
 ## 示例
 
