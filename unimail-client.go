@@ -1,15 +1,20 @@
 package main
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -52,7 +57,13 @@ func (l *stringList) Set(v string) error {
 }
 
 type releaseInfo struct {
-	TagName string `json:"tag_name"`
+	TagName string         `json:"tag_name"`
+	Assets  []releaseAsset `json:"assets"`
+}
+
+type releaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
 func main() {
@@ -74,7 +85,7 @@ func main() {
 			return
 		case "upgrade":
 			if err := upgradeToLatest(defaultRepo); err != nil {
-				fmt.Fprintf(os.Stderr, "update failed: %v\n", err)
+				fmt.Fprintf(os.Stderr, "upgrade failed: %v\n", err)
 				os.Exit(1)
 			}
 			return
@@ -208,7 +219,7 @@ func usage() {
 Commands:
   version           print current version
   update            check latest release of %s without installing it
-  upgrade           install latest release if outdated
+  upgrade           replace current executable with the latest release if outdated
 										disabled for package-manager installations such as apt/winget/brew
 
 
@@ -240,10 +251,11 @@ func printVersion() {
 }
 
 func checkForUpdate(repo string) error {
-	latest, err := fetchLatestReleaseTag(repo)
+	release, err := fetchLatestRelease(repo)
 	if err != nil {
 		return err
 	}
+	latest := strings.TrimPrefix(strings.TrimSpace(release.TagName), "v")
 
 	if compareSemver(VERSION, latest) >= 0 {
 		fmt.Printf("already up to date: current=%s latest=%s\n", VERSION, latest)
@@ -255,43 +267,221 @@ func checkForUpdate(repo string) error {
 }
 
 func upgradeToLatest(repo string) error {
-	if method := autoUpdateBlockedInstallMethod(); method != "" {
+	method := currentInstallMethod()
+	if isPackageManagedInstall(method) {
 		return fmt.Errorf("auto update is disabled for %s installations; please update with your system package manager", method)
 	}
 
-	latest, err := fetchLatestReleaseTag(repo)
+	release, err := fetchLatestRelease(repo)
 	if err != nil {
 		return err
 	}
+	latest := strings.TrimPrefix(strings.TrimSpace(release.TagName), "v")
 
 	if compareSemver(VERSION, latest) >= 0 {
 		fmt.Printf("already up to date: current=%s latest=%s\n", VERSION, latest)
 		return nil
 	}
 
-	module := "github.com/" + repo
-	fmt.Printf("updating %s from %s to %s ...\n", module, VERSION, latest)
-	cmd := exec.Command("go", "install", module+"@latest")
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("go install failed: %w", err)
+	archiveName := releaseArchiveName(runtime.GOOS, runtime.GOARCH, currentGOARM())
+	assets := make(map[string]string, len(release.Assets))
+	for _, asset := range release.Assets {
+		assets[asset.Name] = asset.BrowserDownloadURL
+	}
+	archiveURL := assets[archiveName]
+	if archiveURL == "" {
+		return fmt.Errorf("release asset not found for %s/%s: %s", runtime.GOOS, runtime.GOARCH, archiveName)
 	}
 
-	fmt.Println("update completed")
+	fmt.Printf("updating current executable from %s to %s ...\n", VERSION, latest)
+	archiveData, err := downloadReleaseAsset(archiveURL)
+	if err != nil {
+		return fmt.Errorf("download %s failed: %w", archiveName, err)
+	}
+
+	binaryData, err := extractReleaseBinary(archiveName, archiveData)
+	if err != nil {
+		return fmt.Errorf("extract %s failed: %w", archiveName, err)
+	}
+	executablePath, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("resolve current executable failed: %w", err)
+	}
+	if resolvedPath, resolveErr := filepath.EvalSymlinks(executablePath); resolveErr == nil {
+		executablePath = resolvedPath
+	}
+	executablePath = filepath.Clean(executablePath)
+	if err := replaceExecutable(executablePath, binaryData); err != nil {
+		return fmt.Errorf("replace current executable %s failed: %w", executablePath, err)
+	}
+
+	fmt.Printf("upgrade completed: %s\n", executablePath)
 	return nil
 }
 
-func normalizedInstallMethod() string {
-	method := strings.ToLower(strings.TrimSpace(INSTALL_METHOD))
-	if method == "" {
-		return "direct"
+func releaseArchiveName(goos string, goarch string, goarm string) string {
+	suffix := goos + "_" + goarch
+	if goarch == "arm" {
+		suffix += "v" + goarm
 	}
-	return method
+	extension := ".tar.gz"
+	if goos == "windows" {
+		extension = ".zip"
+	}
+	return "unimail-client_" + suffix + extension
+}
+
+func currentGOARM() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "GOARM" && setting.Value != "" {
+				return strings.SplitN(setting.Value, ",", 2)[0]
+			}
+		}
+	}
+	if goarm := strings.TrimSpace(os.Getenv("GOARM")); goarm != "" {
+		return strings.SplitN(goarm, ",", 2)[0]
+	}
+	return "7"
+}
+
+func downloadReleaseAsset(url string) ([]byte, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/octet-stream")
+	req.Header.Set("User-Agent", "unimail-client")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("server returned status %d", resp.StatusCode)
+	}
+
+	const maxReleaseAssetSize = 128 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReleaseAssetSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxReleaseAssetSize {
+		return nil, fmt.Errorf("asset exceeds %d bytes", maxReleaseAssetSize)
+	}
+	return data, nil
+}
+
+func extractReleaseBinary(archiveName string, archiveData []byte) ([]byte, error) {
+	binaryName := "unimail-client"
+	if strings.HasSuffix(archiveName, ".zip") {
+		binaryName += ".exe"
+		zipReader, err := zip.NewReader(bytes.NewReader(archiveData), int64(len(archiveData)))
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range zipReader.File {
+			if file.FileInfo().IsDir() || filepath.Base(file.Name) != binaryName {
+				continue
+			}
+			reader, err := file.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer reader.Close()
+			return readBinary(reader)
+		}
+		return nil, fmt.Errorf("%s not found in archive", binaryName)
+	}
+
+	gzipReader, err := gzip.NewReader(bytes.NewReader(archiveData))
+	if err != nil {
+		return nil, err
+	}
+	defer gzipReader.Close()
+
+	tarReader := tar.NewReader(gzipReader)
+	for {
+		header, err := tarReader.Next()
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%s not found in archive", binaryName)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if header.Typeflag == tar.TypeReg && filepath.Base(header.Name) == binaryName {
+			return readBinary(tarReader)
+		}
+	}
+}
+
+func readBinary(reader io.Reader) ([]byte, error) {
+	const maxBinarySize = 128 << 20
+	data, err := io.ReadAll(io.LimitReader(reader, maxBinarySize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, errors.New("binary is empty")
+	}
+	if len(data) > maxBinarySize {
+		return nil, fmt.Errorf("binary exceeds %d bytes", maxBinarySize)
+	}
+	return data, nil
+}
+
+func replaceExecutable(executablePath string, binaryData []byte) error {
+	info, err := os.Stat(executablePath)
+	if err != nil {
+		return err
+	}
+	tempFile, err := os.CreateTemp(filepath.Dir(executablePath), ".unimail-client-upgrade-*")
+	if err != nil {
+		return err
+	}
+	tempPath := tempFile.Name()
+	defer os.Remove(tempPath)
+
+	if _, err := tempFile.Write(binaryData); err != nil {
+		tempFile.Close()
+		return err
+	}
+	if err := tempFile.Chmod(info.Mode().Perm()); err != nil {
+		tempFile.Close()
+		return err
+	}
+	if err := tempFile.Sync(); err != nil {
+		tempFile.Close()
+		return err
+	}
+	if err := tempFile.Close(); err != nil {
+		return err
+	}
+
+	if runtime.GOOS != "windows" {
+		return os.Rename(tempPath, executablePath)
+	}
+
+	backupPath := executablePath + ".old"
+	if err := os.Remove(backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove previous backup failed: %w", err)
+	}
+	if err := os.Rename(executablePath, backupPath); err != nil {
+		return fmt.Errorf("backup current executable failed: %w", err)
+	}
+	if err := os.Rename(tempPath, executablePath); err != nil {
+		_ = os.Rename(backupPath, executablePath)
+		return err
+	}
+	return nil
 }
 
 func currentInstallMethod() string {
-	method := normalizedInstallMethod()
+	method := strings.ToLower(strings.TrimSpace(INSTALL_METHOD))
+	if method == "" {
+		method = "direct"
+	}
 	if method != "direct" {
 		return method
 	}
@@ -299,18 +489,6 @@ func currentInstallMethod() string {
 		return detected
 	}
 	return method
-}
-
-func canAutoUpdate() bool {
-	return autoUpdateBlockedInstallMethod() == ""
-}
-
-func autoUpdateBlockedInstallMethod() string {
-	method := currentInstallMethod()
-	if isPackageManagedInstall(method) {
-		return method
-	}
-	return ""
 }
 
 func isPackageManagedInstall(method string) bool {
@@ -334,73 +512,48 @@ func detectedPackageManagerInstall() string {
 	}
 
 	for _, path := range paths {
-		if method := packageManagerInstallMethodFromPath(path); method != "" {
-			return method
+		exePath := strings.ToLower(filepath.ToSlash(filepath.Clean(path)))
+		if runtime.GOOS == "windows" && strings.Contains(exePath, "/microsoft/winget/") {
+			return "winget"
+		}
+		if strings.Contains(exePath, "/usr/local/cellar/") ||
+			strings.Contains(exePath, "/homebrew/cellar/") ||
+			strings.Contains(exePath, "/.linuxbrew/cellar/") ||
+			strings.Contains(exePath, "/homebrew/bin/") ||
+			strings.Contains(exePath, "/.linuxbrew/bin/") {
+			return "brew"
 		}
 	}
 	return ""
 }
 
-func packageManagerInstallMethodFromPath(exe string) string {
-	exePath := strings.ToLower(filepath.ToSlash(filepath.Clean(exe)))
-	if runtime.GOOS == "windows" && strings.Contains(exePath, "/microsoft/winget/") {
-		return "winget"
-	}
-	if isHomebrewPath(exePath) {
-		return "brew"
-	}
-	return ""
-}
-
-func isHomebrewPath(exePath string) bool {
-	return strings.Contains(exePath, "/usr/local/cellar/") ||
-		strings.Contains(exePath, "/homebrew/cellar/") ||
-		strings.Contains(exePath, "/.linuxbrew/cellar/") ||
-		strings.Contains(exePath, "/homebrew/bin/") ||
-		strings.Contains(exePath, "/.linuxbrew/bin/")
-}
-
-func fetchLatestReleaseTag(repo string) (string, error) {
+func fetchLatestRelease(repo string) (releaseInfo, error) {
 	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		return "", err
+		return releaseInfo{}, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "unimail-client")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", err
+		return releaseInfo{}, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("github releases api returned status %d", resp.StatusCode)
+		return releaseInfo{}, fmt.Errorf("github releases api returned status %d", resp.StatusCode)
 	}
 
 	var info releaseInfo
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
-		return "", err
+		return releaseInfo{}, err
 	}
 	if strings.TrimSpace(info.TagName) == "" {
-		return "", errors.New("latest release tag is empty")
+		return releaseInfo{}, errors.New("latest release tag is empty")
 	}
-
-	return strings.TrimPrefix(strings.TrimSpace(info.TagName), "v"), nil
-}
-
-func splitAndTrim(s string, sep string) []string {
-	parts := strings.Split(s, sep)
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		trimmed := strings.TrimSpace(p)
-		if trimmed == "" {
-			continue
-		}
-		out = append(out, trimmed)
-	}
-	return out
+	return info, nil
 }
 
 func parseFileSpec(item string) (string, string, error) {

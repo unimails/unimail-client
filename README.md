@@ -181,7 +181,7 @@ unimail-client --version
 unimail-client update
 ```
 
-`upgrade` checks the latest Release and installs it when the current version is older:
+`upgrade` checks the latest Release, downloads the asset matching the current operating system and CPU architecture, and replaces the currently running executable:
 
 ```bash
 unimail-client upgrade
