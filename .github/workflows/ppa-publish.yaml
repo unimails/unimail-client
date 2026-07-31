@@ -30,7 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     env:
-      DEFAULT_UBUNTU_SERIES: "noble resolute"
+      DEFAULT_UBUNTU_SERIES: "jammy noble resolute"
+      UPLOAD_INTERVAL_SECONDS: "45"
       LAUNCHPAD_USER: ${{ secrets.LAUNCHPAD_USER }}
       PPA_NAME: ${{ secrets.PPA_NAME }}
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_version || github.event.workflow_run.head_branch }}
@@ -147,12 +148,20 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          changes_files=(../*_source.changes)
+          mapfile -t changes_files < <(printf '%s\n' ../*_source.changes | sort)
           if (( ${#changes_files[@]} == 0 )); then
             echo "No .changes file found. Build source package first." >&2
             exit 1
           fi
 
-          for changes_file in "${changes_files[@]}"; do
+          for i in "${!changes_files[@]}"; do
+            changes_file="${changes_files[$i]}"
             ./scripts/upload-ppa.sh "${LAUNCHPAD_USER}" "${PPA_NAME}" "${changes_file}"
+
+            # Upload cadence guard: leave a gap between series to avoid Launchpad
+            # rejecting rapid consecutive source uploads.
+            if (( i < ${#changes_files[@]} - 1 )); then
+              echo "Waiting ${UPLOAD_INTERVAL_SECONDS}s before next upload..."
+              sleep "${UPLOAD_INTERVAL_SECONDS}"
+            fi
           done
