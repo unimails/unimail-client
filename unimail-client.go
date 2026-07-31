@@ -21,13 +21,14 @@ import (
 	unimail "github.com/unimails/unimail-go-sdk"
 )
 
-var VERSION = "0.1.0"
+var VERSION = "0.2.0"
 var INSTALL_METHOD = "direct"
 
 const defaultRepo = "unimails/unimail-client"
 
 type cliOptions struct {
 	key       string
+	route     string
 	from      string
 	receivers []string
 	cc        string
@@ -159,6 +160,8 @@ func parseArgs(args []string) (cliOptions, error) {
 	fs.StringVar(&opts.html, "H", "", "html content (short flag -H)")
 	fs.StringVar(&opts.html, "html", "", "html content")
 
+	fs.StringVar(&opts.route, "route", "", "route for the request")
+
 	fs.Var(&files, "file", "attachment pair list: name;path or name;path;name2;path2")
 
 	if err := fs.Parse(args); err != nil {
@@ -188,6 +191,7 @@ func buildRequest(opts cliOptions) (unimail.UnimailReq, error) {
 		Subject:     strings.TrimSpace(opts.subject),
 		TxtContent:  opts.txt,
 		HtmlContent: opts.html,
+		Route:       strings.TrimSpace(opts.route),
 	}
 
 	if len(req.Receivers) == 0 {
@@ -232,6 +236,7 @@ Options:
   -s, --subject     set UnimailReq.Subject
   -t, --txt         set UnimailReq.TxtContent
   --html, -H        set UnimailReq.HtmlContent
+  --route           set UnimailReq.Route
 	--file            attachment pair in the form name;path
 										repeat --file for multiple attachments
 										e.g. --file "report.pdf;./report.pdf"

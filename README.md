@@ -41,6 +41,7 @@ A command-line tool for sending email through [unimail-go-sdk](https://github.co
 - Sends plain text or HTML email
 - Supports multiple receivers, CC, and BCC
 - Supports attachments via `--file` using `;` separated name/path pairs
+- Supports route via `--route`
 - Supports `version`, `update`, and `upgrade` subcommands
 - Supports `-v`, `-V`, and `--version` for version information
 - Supports `-h/--help` for usage information
@@ -106,6 +107,7 @@ unimail-client --help
 
 ```bash
 unimail-client \
+  --route "route" \
 	-f "Sender Name" \
 	-r a@example.com \
 	-r b@example.com \
@@ -149,6 +151,7 @@ Multiple attachments should be passed as multiple `--file` flags:
 | Flag                     | Description                                                                             |
 | ------------------------ | --------------------------------------------------------------------------------------- |
 | `-k`, `--key`            | API key, defaults to `UNIMAIL_KEY`                                                      |
+| `--route`                | Sets `UnimailReq.Route`                                                                 |
 | `-f`, `--form`, `--from` | Sets `UnimailReq.From`                                                                  |
 | `-r`, `--receiver`       | Sets `UnimailReq.Receivers`; repeat multiple times                                      |
 | `-c`, `--cc`             | Sets `UnimailReq.Cc`                                                                    |

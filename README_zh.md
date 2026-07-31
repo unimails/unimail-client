@@ -41,6 +41,7 @@
 - 支持发送纯文本邮件或 HTML 邮件
 - 支持多个收件人、抄送、密送
 - 支持附件上传，`--file` 使用 `;` 分隔成 name/path 对
+- 支持传递路由 `--route` 进行分路由发送
 - 支持 `version`、`update`、`upgrade` 子命令
 - 支持 `-v`、`-V`、`--version` 输出版本信息
 - 支持 `-h/--help` 查看帮助信息
@@ -106,6 +107,7 @@ unimail-client --help
 
 ```bash
 unimail-client \
+  --route "route" \
   -f "Sender Name" \
   -r a@example.com \
   -r b@example.com \
@@ -149,6 +151,7 @@ unimail-client \
 | 参数                     | 说明                                                 |
 | ------------------------ | ---------------------------------------------------- |
 | `-k`, `--key`            | API key，默认从 `UNIMAIL_KEY` 读取                   |
+| `--route`                | 配置路由 `UnimailReq.Route`                          |
 | `-f`, `--form`, `--from` | 设置 `UnimailReq.From`                               |
 | `-r`, `--receiver`       | 设置 `UnimailReq.Receivers`，可重复传入多次          |
 | `-c`, `--cc`             | 设置 `UnimailReq.Cc`                                 |
