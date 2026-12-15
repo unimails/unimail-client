@@ -108,7 +108,8 @@ unimail-client --help
 ```bash
 unimail-client \
   --route "route" \
-  -f "Sender Name" \
+  -f sender@example.com \
+  -n "Sender Name" \
   -r a@example.com \
   -r b@example.com \
   -c cc@example.com \
@@ -121,7 +122,8 @@ unimail-client \
 
 ```bash
 unimail-client \
-  --form "Sender Name" \
+  --from sender@example.com \
+  --nickname "Sender Name" \
   --receiver a@example.com \
   --subject "Hello" \
   --html "<b>Hello</b>"
@@ -152,7 +154,8 @@ unimail-client \
 | ------------------------ | ---------------------------------------------------- |
 | `-k`, `--key`            | API key，默认从 `UNIMAIL_KEY` 读取                   |
 | `--route`                | 配置路由 `UnimailReq.Route`                          |
-| `-f`, `--form`, `--from` | 设置 `UnimailReq.From`                               |
+| `-f`, `--from`           | 可选的发件人邮箱地址，设置 `UnimailReq.From`         |
+| `-n`, `--nickname`       | 可选的发件人昵称，设置 `UnimailReq.Nickname` |
 | `-r`, `--receiver`       | 设置 `UnimailReq.Receivers`，可重复传入多次          |
 | `-c`, `--cc`             | 设置 `UnimailReq.Cc`                                 |
 | `-b`, `--bb`, `--bcc`    | 设置 `UnimailReq.Bcc`                                |

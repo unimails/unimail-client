@@ -2,4 +2,4 @@ module unimail-client
 
 go 1.22
 
-require github.com/unimails/unimail-go-sdk v1.1.0
+require github.com/unimails/unimail-go-sdk v1.2.0

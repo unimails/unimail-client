@@ -108,7 +108,8 @@ unimail-client --help
 ```bash
 unimail-client \
   --route "route" \
-	-f "Sender Name" \
+	-f sender@example.com \
+  -n "Sender Name" \
 	-r a@example.com \
 	-r b@example.com \
 	-c cc@example.com \
@@ -121,7 +122,8 @@ To send HTML content, use `--html` or `-H`:
 
 ```bash
 unimail-client \
-	--form "Sender Name" \
+	--from sender@example.com \
+	--nickname "Sender Name" \
 	--receiver a@example.com \
 	--subject "Hello" \
 	--html "<b>Hello</b>"
@@ -152,7 +154,8 @@ Multiple attachments should be passed as multiple `--file` flags:
 | ------------------------ | --------------------------------------------------------------------------------------- |
 | `-k`, `--key`            | API key, defaults to `UNIMAIL_KEY`                                                      |
 | `--route`                | Sets `UnimailReq.Route`                                                                 |
-| `-f`, `--form`, `--from` | Sets `UnimailReq.From`                                                                  |
+| `-f`, `--from`           | Optional sender email address; sets `UnimailReq.From`                                   |
+| `-n`, `--nickname`       | Optional sender display name; sets `UnimailReq.Nickname`                                  |
 | `-r`, `--receiver`       | Sets `UnimailReq.Receivers`; repeat multiple times                                      |
 | `-c`, `--cc`             | Sets `UnimailReq.Cc`                                                                    |
 | `-b`, `--bb`, `--bcc`    | Sets `UnimailReq.Bcc`                                                                   |

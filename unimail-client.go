@@ -21,7 +21,7 @@ import (
 	unimail "github.com/unimails/unimail-go-sdk"
 )
 
-var VERSION = "0.2.0"
+var VERSION = "0.3.0"
 var INSTALL_METHOD = "direct"
 
 const defaultRepo = "unimails/unimail-client"
@@ -30,6 +30,7 @@ type cliOptions struct {
 	key       string
 	route     string
 	from      string
+	nickname  string
 	receivers []string
 	cc        string
 	bcc       string
@@ -137,9 +138,10 @@ func parseArgs(args []string) (cliOptions, error) {
 	fs.StringVar(&opts.key, "k", defaultKey, "Unimail API key (default from env UNIMAIL_KEY)")
 	fs.StringVar(&opts.key, "key", defaultKey, "Unimail API key (default from env UNIMAIL_KEY)")
 
-	fs.StringVar(&opts.from, "f", "", "mail from display name")
-	fs.StringVar(&opts.from, "form", "", "mail from display name")
-	fs.StringVar(&opts.from, "from", "", "mail from display name")
+	fs.StringVar(&opts.from, "f", "", "sender email address (optional)")
+	fs.StringVar(&opts.from, "from", "", "sender email address (optional)")
+	fs.StringVar(&opts.nickname, "n", "", "sender display name (optional)")
+	fs.StringVar(&opts.nickname, "nickname", "", "sender display name (optional)")
 
 	fs.Var(&receivers, "r", "receiver email, repeat for multiple receivers")
 	fs.Var(&receivers, "receiver", "receiver email, repeat for multiple receivers")
@@ -185,6 +187,7 @@ func parseArgs(args []string) (cliOptions, error) {
 func buildRequest(opts cliOptions) (unimail.UnimailReq, error) {
 	req := unimail.UnimailReq{
 		From:        strings.TrimSpace(opts.from),
+		Nickname:    strings.TrimSpace(opts.nickname),
 		Receivers:   opts.receivers,
 		Cc:          strings.TrimSpace(opts.cc),
 		Bcc:         strings.TrimSpace(opts.bcc),
@@ -229,7 +232,8 @@ Commands:
 
 Options:
   -k, --key         API key (default from env UNIMAIL_KEY)
-  -f, --form        set UnimailReq.From (also supports --from)
+  -f, --from        set the optional sender email address (UnimailReq.From)
+  -n, --nickname    set the optional sender display name (UnimailReq.Nickname)
   -r, --receiver    set UnimailReq.Receivers, repeatable
   -c, --cc          set UnimailReq.Cc
   -b, --bb          set UnimailReq.Bcc (also supports --bcc)
@@ -245,8 +249,8 @@ Options:
   -h, --help        show help
 
 Examples:
-  unimail-client -k xxx -f "Sender" -r a@x.com -r b@x.com -s "Hello" -t "Plain"
-  unimail-client --form "Sender" --receiver a@x.com --subject "Hi" --html "<b>Hi</b>"
+  unimail-client -k xxx -f sender@example.com -n "Sender" -r a@x.com -r b@x.com -s "Hello" -t "Plain"
+  unimail-client --nickname "Sender" --receiver a@x.com --subject "Hi" --html "<b>Hi</b>"
   unimail-client --file "log.txt;./log.txt" -r a@x.com -s "with file" -t "ok"
 `, VERSION, defaultRepo)
 }
