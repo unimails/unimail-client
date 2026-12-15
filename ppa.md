@@ -57,7 +57,7 @@ for series in noble resolute; do
 done
 ```
 
-如果 Launchpad 已经收到过同一个 source version，重新上传会报 `Upload permissions error`，因为同名 `.dsc`、`.tar.xz`、`.changes` 不能覆盖。此时需要提高 PPA revision，例如把 `0.0.2ppa~resolute` 改成 `0.0.2ppa1~resolute`：
+如果 Launchpad 已经接收过同一个 source version，必须提高 PPA revision 才能重新上传，例如把 `0.0.2ppa~resolute` 改成 `0.0.2ppa1~resolute`。`Upload permissions error` 也可能有其他原因，需要结合日志排查：
 
 ```bash
 ./scripts/build-ppa-source.sh resolute 0.0.2 1
