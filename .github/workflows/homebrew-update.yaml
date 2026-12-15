@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     env:
-      TAP_REPO: unimails/homebrew-accloud-tool
+      TAP_REPO: accloud-proj/homebrew-accloud-tool
       FORMULA_PATH: Formula/unimail-client.rb
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.event.workflow_run.head_branch }}
       SOURCE_REPO: ${{ github.repository }}
